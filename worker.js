@@ -63,7 +63,7 @@ self.onmessage = async (ev) => {
     } else if (method === "quote") {
       postMessage({ type: "reply", id, value: JSON.parse(web.quote_json(JSON.stringify(args.settings))) });
     } else if (method === "resetWorkspace") {
-      // "Start another client": delete the uploaded exports, reports, kits and load files this worker still holds
+      // Starting over: delete the uploaded exports, reports, kits and load files this worker still holds
       postMessage({ type: "reply", id, value: JSON.parse(web.reset_workspace()) });
     } else if (method === "applyReview") {
       const dir = web.reset_review_dir();

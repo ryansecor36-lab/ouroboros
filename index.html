@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Uroboric</title>
-<meta name="description" content="Audit a Salesforce, HubSpot, Dynamics 365, Bullhorn (pilot) or Crelate (pilot) CRM's data health right on this device.">
+<meta name="description" content="Audit a Salesforce, HubSpot, Dynamics 365, Bullhorn (pilot), Crelate (pilot) or QuickBooks (pilot) CRM's data health right on this device.">
 <meta name="theme-color" content="#1f3a5f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -182,7 +182,7 @@
 <main id="view-start" class="view app-chrome">
   <section class="intro">
     <h1>How healthy is this CRM?</h1>
-    <p class="lede">Load a company's Salesforce, HubSpot, Dynamics 365, Bullhorn (pilot) or Crelate (pilot) exports and get a plain-English report in about a minute:
+    <p class="lede">Load a company's Salesforce, HubSpot, Dynamics 365, Bullhorn (pilot), Crelate (pilot) or QuickBooks (pilot) exports and get a plain-English report in about a minute:
       a grade, what bad data costs the sales team, and what to fix first.</p>
     <p class="privacy">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="4.5" y="10" width="15" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
@@ -207,6 +207,7 @@
         <input type="radio" name="sample-crm" id="sc-dynamics" value="dynamics"><label for="sc-dynamics">Dynamics 365</label>
         <input type="radio" name="sample-crm" id="sc-bullhorn" value="bullhorn"><label for="sc-bullhorn" title="Bullhorn support is in pilot: we confirm on your export before quoting.">Bullhorn (pilot)</label>
         <input type="radio" name="sample-crm" id="sc-crelate" value="crelate"><label for="sc-crelate" title="Crelate support is in pilot: we confirm on your export before quoting.">Crelate (pilot)</label>
+        <input type="radio" name="sample-crm" id="sc-quickbooks" value="quickbooks"><label for="sc-quickbooks" title="QuickBooks support is in pilot: we confirm on your export before quoting. Only the customer list is audited.">QuickBooks (pilot)</label>
       </div>
       <ul class="demo-facts">
         <li><b>41</b> checks</li>
@@ -243,9 +244,9 @@
         <div class="field">
           <span class="label" id="files-label">CRM exports (CSV or Excel files)</span>
           <label class="drop" for="files" id="drop">
-            <input id="files" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple aria-labelledby="files-label">
+            <input id="files" type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple aria-labelledby="files-label">
             <strong>Choose files</strong>
-            <span>Salesforce, HubSpot, Dynamics 365, Bullhorn (pilot) or Crelate (pilot) exports from Files, email or AirDrop: contacts, companies, deals, leads, users</span>
+            <span>Salesforce, HubSpot, Dynamics 365, Bullhorn (pilot), Crelate (pilot) or QuickBooks (pilot) exports from Files, email or AirDrop: contacts, companies, deals, leads, users</span>
           </label>
           <ul id="file-list" class="files" aria-live="polite"></ul>
         </div>
@@ -285,6 +286,8 @@
             <td>The CSV files, unrenamed</td></tr>
           <tr><td title="Crelate support is in pilot: we confirm on your export before quoting.">Crelate (pilot)</td><td>Contacts, Companies and Opportunities lists &gt; Export &gt; CSV or Excel, "All Columns", tick "Include the Id of each record". The Contacts list also holds candidates: include the Tags column.</td>
             <td>The CSV or Excel files, unrenamed (a Users list too, if you can export one)</td></tr>
+          <tr><td title="QuickBooks support is in pilot: we confirm on your export before quoting. QuickBooks is accounting software, not a CRM: only its customer list is audited.">QuickBooks (pilot)</td><td>Sales &gt; Customers &gt; Export to Excel (or Reports &gt; Customer Contact List &gt; Export to Excel). Customers only: QuickBooks has no deals, leads or reps, so those checks don't apply.</td>
+            <td>The one customer file, unrenamed</td></tr>
         </tbody>
       </table>
     </div>
@@ -359,6 +362,7 @@
     <div class="toolbar-inner">
       <div id="result-grade" class="grade-pill"></div>
       <div id="result-note" class="toolbar-hint" role="status" hidden></div>
+      <div id="pack-status" class="toolbar-hint" role="status" aria-live="polite" hidden></div>
       <div class="actions">
         <button id="walk-through" class="btn primary" type="button">Walk through it</button>
         <div class="menu" id="share-wrap">
@@ -373,7 +377,8 @@
           <div id="more-menu" class="menu-panel" role="menu" aria-label="More" hidden>
             <button id="save-xlsx" type="button" role="menuitem">Detail workbook (Excel)</button>
             <button id="save-kit" type="button" role="menuitem">Fix files for your laptop</button>
-            <button id="open-quote" type="button" role="menuitem" aria-expanded="false" aria-controls="quote-panel">Quote (for you)</button>
+            <button id="save-prevention" type="button" role="menuitem" hidden>Prevention pack</button>
+            <button id="open-quote" type="button" role="menuitem">Quote (for you)</button>
             <button id="back" type="button" role="menuitem">Edit this audit</button>
             <button id="new-client" type="button" role="menuitem" aria-haspopup="dialog">Start another client</button>
           </div>
@@ -382,30 +387,43 @@
     </div>
     <p id="pdf-hint" class="toolbar-hint">To save or send the PDF, tap <b>Share</b> on the print screen.</p>
   </div>
-  <section id="quote-panel" class="quote-panel app-chrome" aria-labelledby="quote-title" hidden>
-    <div class="quote-inner">
-      <div class="quote-head">
-        <h2 id="quote-title">Suggested quote</h2>
-        <button id="quote-close" class="btn ghost small" type="button">Close</button>
-      </div>
-      <p class="hint">For you, not the client. This is never part of the report, the Excel details or the cleanup kit, and it is not printed.</p>
+  <div id="report" class="report-host"></div>
+</section>
+
+<main id="view-quote" class="view quote-view" hidden aria-labelledby="quote-h">
+  <div class="quote-wrap">
+    <div class="app-chrome quote-top">
+      <button id="quote-back" class="btn" type="button">&larr; Back to the report</button>
+    </div>
+    <section class="card app-chrome quote-mine" aria-labelledby="quote-h">
+      <div class="eyebrow">For you only &mdash; the client sees the version below</div>
+      <h1 id="quote-h" class="quote-title" tabindex="-1">Quote</h1>
+      <p class="hint quote-private">This part is for you. The client sees the version below, the shared copy. The prices behind each line, the notes and this screen are never in the report, the Excel details or the cleanup kit.</p>
       <div class="quote-controls">
         <label class="quote-toggle"><input id="quote-pilot" type="checkbox"> Pilot pricing</label>
         <label class="quote-reps">Reps <input id="quote-reps" type="number" inputmode="numeric" min="1" step="1" placeholder="unknown"></label>
       </div>
       <div id="quote-lines" class="quote-lines" aria-live="polite"></div>
       <ul id="quote-notes" class="quote-notes"></ul>
-      <div class="quote-actions">
-        <button id="quote-copy" class="btn primary" type="button">Copy quote</button>
-        <span id="quote-copied" class="hint" role="status"></span>
+    </section>
+    <section class="quote-client" aria-labelledby="quote-client-h">
+      <div class="app-chrome quote-client-head">
+        <h2 id="quote-client-h">What the client gets</h2>
+        <p class="hint">This one-page quote is the shared copy. It has your branding and none of the notes above.</p>
+        <div class="quote-actions">
+          <button id="quote-share" class="btn primary" type="button">Share with client</button>
+          <button id="quote-print" class="btn" type="button">Print or save as PDF</button>
+          <button id="quote-copy" class="btn" type="button">Copy as text for email</button>
+        </div>
+        <p id="quote-copied" class="hint quote-status" role="status" aria-live="polite"></p>
+        <textarea id="quote-fallback" class="quote-fallback" rows="6" readonly hidden aria-label="Quote text to copy"></textarea>
       </div>
-      <textarea id="quote-fallback" class="quote-fallback" rows="6" readonly hidden aria-label="Quote text to copy"></textarea>
-    </div>
-  </section>
-  <div id="report" class="report-host"></div>
-</section>
+      <div id="quote-doc" class="quote-doc" role="region" aria-label="Client copy of the quote"></div>
+    </section>
+  </div>
+</main>
 
-<p class="hint app-version">Uroboric 1.8.0</p>
+<p class="hint app-version">Uroboric 1.9.0</p>
 
 <script src="tour.js"></script>
 <script src="app.js"></script>

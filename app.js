@@ -1,4 +1,5 @@
 /* Uroboric: the app screen. Talks to worker.js, which runs the Python audit. */
+const EDITION = "consultant"; // @@edition
 
 /* ---------------------------------------------------------------- back up / restore (pure logic)
    No page or storage access of its own: every function takes the storage (or data) it works on, so
@@ -200,7 +201,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = UroboricBa
 
 /* When to tell the person a newer Uroboric is available. Pure functions so tests/js/update.test.mjs can
    run them under Node. waiting: a new version is downloaded and waiting. busy: an audit report or the
-   Guided demo is open. pageVersion / networkVersion: the version string of the page on screen and of the
+   the demo tour is open. pageVersion / networkVersion: the version string of the page on screen and of the
    one currently on the web server (null when unknown, e.g. offline). */
 const UroboricUpdate = (() => {
   const TEXT = "A new version of Uroboric is ready.";
@@ -284,7 +285,7 @@ const UroboricFiles = (() => {
   const CRMS = [
     { value: "salesforce", label: "Salesforce" }, { value: "hubspot", label: "HubSpot" },
     { value: "dynamics", label: "Dynamics 365" }, { value: "bullhorn", label: "Bullhorn (pilot)" },
-    { value: "crelate", label: "Crelate (pilot)" },
+    { value: "crelate", label: "Crelate (pilot)" }, { value: "quickbooks", label: "QuickBooks (pilot)" },
   ];
   const crmName = (k) => (CRMS.find((c) => c.value === k) || {}).label || "";
   const tableLabel = (t) => (OPTIONS.find((o) => o.value === t) || {}).label || EXTRA[t] || "";
@@ -298,6 +299,7 @@ const UroboricFiles = (() => {
     if (chosen === "skip") return { status: "skip", note: "Not used in the audit.", blocks: false };
     if (f.error) {
       if (f.error_kind === "empty") return { status: "warn", note: "Empty file: there is nothing in it.", blocks: !!f.table };
+      if (f.error_kind === "old_xls") return { status: "error", note: "Old Excel format (.xls), which can't be read: open it in Excel, use File > Save As > Excel Workbook (.xlsx) or CSV, and add that file instead.", blocks: false };
       return { status: "error", note: "Couldn't be read: " + String(f.error).replace(/^'[^']*'\s*/, "").replace(/\s+/g, " ").trim(), blocks: true };
     }
     if (!f.table) return { status: "warn", note: "Not recognized: tell us what this is, or set it to Don't use this file.", blocks: false };
@@ -354,7 +356,7 @@ const UroboricFiles = (() => {
     const seen = [...new Set(used.map((f) => f.crm).filter(Boolean))];
     if (seen.length > 1) {
       const per = used.filter((f) => f.crm).map((f) => `${f.name} looks like ${crmName(f.crm)}`);
-      warnings.push(`These files look like they come from different CRMs (${sentence(per)}). Check they all belong to one client.`);
+      warnings.push(`These files look like they come from different CRMs (${sentence(per)}). ` + (EDITION === "company" ? "Check they all come from the same CRM." : "Check they all belong to one client."));
     }
     return { blockers, warnings, canRun: blockers.length === 0, rows };
   }
@@ -392,9 +394,11 @@ const UroboricFiles = (() => {
   const empty = (v) => v === "" || v === null || v === undefined || !(Number(v) > 0);
   function typicalNote(reps, touches) {
     if (!empty(reps) && !empty(touches)) return "";
+    if (EDITION === "company") return "Leave these empty and the report skips the dollar figures. Typical teams have about 10 reps making 60 calls and emails a day. Enter your own team's numbers so the dollar figures fit you.";
     return "Leave these empty and the report skips the dollar figures. Typical teams have about 10 reps making 60 calls and emails a day. Enter this team's own numbers so the dollar figures fit them.";
   }
   function costNote(reps, touches) {
+    if (EDITION === "company") return empty(reps) || empty(touches) ? "No dollar figures in the report yet: enter your team's reps and calls per rep in the last step." : "";
     return empty(reps) || empty(touches) ? "No dollar figures in the report yet: enter this team's reps and calls per rep on the first screen." : "";
   }
 
@@ -584,10 +588,11 @@ const NEW_HOME = null;
   let currentRun = null;
 
   // ---------------------------------------------------------------- views
-  let tour = null; // the Guided demo controller, created below
+  let tour = null; // the demo controller (consultant edition only), created below
   function show(view) {
     if (tour && tour.isOpen()) tour.stop(false);
-    for (const v of ["start", "check", "working", "error", "result"]) $("view-" + v).hidden = v !== view;
+    for (const v of ["start", "check", "working", "error", "result", "quote"]) { const el = $("view-" + v); if (el) el.hidden = v !== view; }
+    document.body.classList.toggle("on-quote", view === "quote"); // print: only the client copy on the quote screen
     window.scrollTo(0, 0);
     try { refreshUpdateText(); } catch (_) { /* not set up yet */ }
   }
@@ -748,7 +753,7 @@ const NEW_HOME = null;
     } catch (_) { msg.textContent = "That picture couldn't be read."; }
   });
   $("brand-clear").addEventListener("click", () => {
-    brand = {}; saveBrand(); refreshBrandDot(); fillBrandForm(); closeBrand();
+    brand = {}; saveBrand(); refreshBrandDot(); fillBrandForm(); closeBrand(); onBrandChanged();
   });
   $("brand-form").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -763,6 +768,7 @@ const NEW_HOME = null;
     if (!saveBrand()) alert("This browser won't keep your branding after you close it, but it will be used until then.");
     refreshBrandDot();
     closeBrand();
+    onBrandChanged();
   });
 
   // ---------------------------------------------------------------- back up / restore (this device)
@@ -1011,7 +1017,7 @@ const NEW_HOME = null;
   let kinds = {};
 
   function addFiles(list) {
-    for (const f of list) if (/\.(csv|xlsx)$/i.test(f.name) || f.type === "text/csv") files.set(f.name, f);
+    for (const f of list) if (/\.(csv|xlsx|xls)$/i.test(f.name) || f.type === "text/csv") files.set(f.name, f);
     refreshFiles();
   }
   $("files").addEventListener("change", (e) => { addFiles(e.target.files); e.target.value = ""; });
@@ -1090,7 +1096,7 @@ const NEW_HOME = null;
   }
 
   let saveAfterRun = false;
-  let tourAfterRun = false; // set by the Guided demo button: start the tour when the report is ready
+  let tourAfterRun = false; // set by the demo button (consultant edition): start the tour when the report is ready
   function runSample(demo) {
     check.fromCheck = false;
     saveAfterRun = false; // the made-up sample company isn't kept in history
@@ -1289,20 +1295,21 @@ const NEW_HOME = null;
   // ---------------------------------------------------------------- results
   let last = null;
 
-  function mountReport(html) {
-    // The report is a full page with its own styles. Show it in a shadow root so its styles
-    // and the app's never collide, and so printing (Save as PDF) prints the report itself.
+  function mountDoc(host, html, extraCss) {
+    // The report (and the quote's client copy) are full pages with their own styles. Show each in a shadow
+    // root so its styles and the app's never collide, and so printing prints the document itself.
     const doc = new DOMParser().parseFromString(html, "text/html");
     let css = doc.querySelector("style") ? doc.querySelector("style").textContent : "";
     css = css.replace(/:root\s*\{/g, ":host{")
       .replace(/(^|[\s{};])html\s*\{[^}]*\}/g, "$1")
       .replace(/(^|[\s{};])body\s*\{/g, "$1.rb{");
-    const host = $("report");
     const root = host.shadowRoot || host.attachShadow({ mode: "open" });
     root.innerHTML = `<style>${css}
       .rb{color-scheme:light}
-      @media print{.page{padding-top:0}}</style><div class="rb">${doc.body.innerHTML}</div>`;
+      ${extraCss || ""}</style><div class="rb">${doc.body.innerHTML}</div>`;
+    return root;
   }
+  function mountReport(html) { mountDoc($("report"), html, "@media print{.page{padding-top:0}}"); }
 
   function showResult(result, xlsxBuffer, kitBuffer) {
     last = {
@@ -1310,9 +1317,12 @@ const NEW_HOME = null;
       kit: new Blob([kitBuffer], { type: "application/zip" }),
       xlsx: new Blob([xlsxBuffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
       htmlFile: new File([result.html], result.html_name, { type: "text/html" }),
+      // the prevention pack: a client document (settings that stop the problems coming back), shared like the quote
+      preventionFile: result.prevention_html ? new File([result.prevention_html], result.prevention_name || "prevention_pack.html", { type: "text/html" }) : null,
     };
+    $("save-prevention").hidden = !last.preventionFile;
+    $("pack-status").hidden = true;
     mountReport(result.html);
-    setQuoteOpen(false);
     if (saveAfterRun) remember(result.snapshot);
     // A heads-up for the consultant (a CRM not yet checked against a real export): shown here, never in the report
     const note = $("result-note");
@@ -1336,7 +1346,6 @@ const NEW_HOME = null;
   tour = UroboricTour.createTour({
     document, window,
     getReportRoot: () => $("report").shadowRoot,
-    onStart: () => setQuoteOpen(false), // the consultant's Quote panel is never shown during the tour
   });
   function startTour() {
     if (last && last.result.tour) { tour.start(last.result.tour); refreshUpdateText(); }
@@ -1389,7 +1398,8 @@ const NEW_HOME = null;
     try {
       const buffer = await f.arrayBuffer();
       const manifest = last && last.result && last.result.manifest ? last.result.manifest : null;
-      const reply = await call("applyReview", { buffer, manifest }, [buffer]);
+      const applyArgs = { buffer, manifest };
+      const reply = await call("applyReview", applyArgs, [buffer]);
       if (reply.value.error) { msg.textContent = reply.value.error; return; }
       const sm = reply.value.summary;
       pendingApply = { blob: new Blob([reply.zip], { type: "application/zip" }), name: reply.value.zip_name, line: reply.value.line };
@@ -1406,7 +1416,10 @@ const NEW_HOME = null;
     }
   });
 
-  // ---------------------------------------------------------------- quote (consultant only, never printed)
+  // ---------------------------------------------------------------- quote: its own screen
+  // "Your side" (pilot, reps, every line with its why) is for the consultant and is never printed or shared.
+  // "What the client gets" is the one-page client copy built by the engine (crm_audit/quote_doc.py): previewed
+  // here, printed on its own, or shared as a self-contained HTML file. Neither ever goes into the report.
   const quoteEl = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; return e; };
   let quoteSeq = 0;
   function renderQuote(q) {
@@ -1422,13 +1435,22 @@ const NEW_HOME = null;
     for (const n of q.notes) notes.appendChild(quoteEl("li", "", n));
     $("quote-fallback").value = q.text;
     $("quote-copied").textContent = "";
-    if (last) last.quote = q;
+    if (q.html) {
+      const root = mountDoc($("quote-doc"), q.html);
+      // the document's own "Quote" title is a heading inside a preview: the screen already has its one h1
+      for (const h of root.querySelectorAll("h1")) { const d = document.createElement("div"); d.className = h.className; d.textContent = h.textContent; h.replaceWith(d); }
+    }
+    if (last) {
+      last.quote = q;
+      last.quoteFile = q.html ? new File([q.html], q.html_name || "quote.html", { type: "text/html" }) : null;
+    }
   }
   async function refreshQuote() {
     if (!last) return;
     const mine = ++quoteSeq;
     const reps = $("quote-reps").value.trim();
-    const settings = { ...last.result.quote_inputs, pilot: $("quote-pilot").checked, reps: reps === "" ? null : Number(reps) };
+    // the branding is read fresh each time, so a change made in "Your branding" shows up in the client copy
+    const settings = { ...last.result.quote_inputs, brand: brandForEngine(), pilot: $("quote-pilot").checked, reps: reps === "" ? null : Number(reps) };
     try {
       const reply = await call("quote", { settings });
       if (mine === quoteSeq) renderQuote(reply.value);
@@ -1436,25 +1458,30 @@ const NEW_HOME = null;
       if (mine === quoteSeq) $("quote-lines").textContent = (err && err.message) || "Couldn't work out the quote.";
     }
   }
-  function setQuoteOpen(open) {
-    $("quote-panel").hidden = !open;
-    $("open-quote").setAttribute("aria-expanded", String(open));
-    if (open) refreshQuote();
-  }
+  function onBrandChanged() { if (!$("view-quote").hidden) refreshQuote(); }
   $("open-quote").addEventListener("click", () => {
     if (!last) return;
-    const opening = $("quote-panel").hidden;
-    if (opening) {
+    if (!last.quote) {
       const qi = last.result.quote_inputs || {};
       $("quote-reps").value = qi.reps == null ? "" : qi.reps;
       $("quote-pilot").checked = false;
       renderQuote(last.result.quote);
     }
-    setQuoteOpen(opening);
+    $("quote-h").textContent = last.result.client ? `Quote for ${last.result.client}` : "Quote";
+    document.title = `${last.result.client || "Quote"} quote - Uroboric`;
+    show("quote");
+    $("quote-h").focus();
+    refreshQuote();
   });
-  $("quote-close").addEventListener("click", () => setQuoteOpen(false));
+  $("quote-back").addEventListener("click", () => {
+    if (!last) return;
+    document.title = `${last.result.client} - Uroboric`;
+    show("result");
+    $("more-btn").focus();
+  });
   $("quote-pilot").addEventListener("change", refreshQuote);
   $("quote-reps").addEventListener("input", refreshQuote);
+  $("quote-print").addEventListener("click", () => window.print());
   $("quote-copy").addEventListener("click", async () => {
     if (!last || !last.quote) return;
     const text = last.quote.text, msg = $("quote-copied"), fb = $("quote-fallback");
@@ -1468,6 +1495,29 @@ const NEW_HOME = null;
       fb.setSelectionRange(0, text.length);
       msg.textContent = document.execCommand && document.execCommand("copy") ? "Copied." : "Select the text below and copy it.";
     } catch (_) { msg.textContent = "Select the text below and copy it."; }
+  });
+  // Share with client: the share sheet on an iPad (Mail, Messages, AirDrop, Save to Files); a download where a browser can't share files
+  // One helper for the quote and the prevention pack: the share sheet where a browser can share files, else a download
+  async function shareOrDownload(file, title, msg) {
+    let canShare = false;
+    try { canShare = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (_) {}
+    if (canShare) {
+      try { await navigator.share({ files: [file], title }); msg.textContent = ""; return; }
+      catch (err) { if (err && err.name === "AbortError") return; /* closed the share sheet: nothing more to do */ }
+    }
+    download(file, file.name);
+    msg.textContent = `Saved ${file.name}. Attach it to an email or message.`;
+  }
+  $("quote-share").addEventListener("click", () => {
+    if (!last || !last.quoteFile) return;
+    return shareOrDownload(last.quoteFile, `${last.result.client || "Client"} quote`, $("quote-copied"));
+  });
+  $("save-prevention").addEventListener("click", async () => {
+    if (!last || !last.preventionFile) return;
+    const el = $("pack-status");
+    let note = "";
+    const msg = { set textContent(v) { el.textContent = (v && note ? v + " " : v || "") + note; el.hidden = !el.textContent; } };
+    return shareOrDownload(last.preventionFile, `${last.result.client || "Client"} prevention pack`, msg);
   });
   $("share").addEventListener("click", async () => {
     if (!last) return;
@@ -1508,8 +1558,8 @@ const NEW_HOME = null;
     refreshFiles();
     const host = $("report");
     if (host.shadowRoot) host.shadowRoot.innerHTML = "";
-    setQuoteOpen(false);
     $("quote-lines").textContent = ""; $("quote-notes").textContent = "";
+    if ($("quote-doc").shadowRoot) $("quote-doc").shadowRoot.innerHTML = "";
     $("quote-fallback").value = ""; $("quote-fallback").hidden = true; $("quote-copied").textContent = "";
     $("quote-reps").value = ""; $("quote-pilot").checked = false;
     $("result-grade").textContent = ""; $("result-note").textContent = ""; $("result-note").hidden = true;
@@ -1573,7 +1623,8 @@ const NEW_HOME = null;
   let reloaded = false;
   let staleWindow = false; // another window updated the app; this one still runs the old files
   let hasHadController = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
-  const isBusy = () => !$("view-result").hidden || !$("view-working").hidden || !!(tour && tour.isOpen());
+  const isBusy = () => !$("view-result").hidden || !!($("view-quote") && !$("view-quote").hidden) || !$("view-working").hidden || !!(tour && tour.isOpen())
+  ;
   function refreshUpdateText() {
     $("update-text").textContent = UroboricUpdate.bannerText(isBusy());
   }

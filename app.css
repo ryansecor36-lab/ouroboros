@@ -90,7 +90,7 @@ button.brand:focus-visible { outline: 2px solid currentColor; outline-offset: 2p
 .moved a { color: inherit; font-weight: 650; }
 .moved-actions { display: flex; gap: 10px; }
 
-/* "Your branding" panel */
+/* dialog panels */
 dialog { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 22px 24px;
   border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); }
 dialog::backdrop { background: rgba(10, 16, 26, .5); }
@@ -234,12 +234,12 @@ td:first-child { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospac
 .grade-pill { font-weight: 650; font-size: 15px; padding: 6px 14px; border-radius: 999px; background: var(--accent-soft); color: var(--navy); }
 .report-host { display: block; }
 
-/* consultant-only quote panel (hidden when printing: it has the app-chrome class) */
-.quote-panel { background: var(--surface); border-bottom: 1px solid var(--line); }
-.quote-panel[hidden] { display: none; }
-.quote-inner { max-width: 1120px; margin: 0 auto; padding: 14px max(20px, env(safe-area-inset-right, 0px)) 18px max(20px, env(safe-area-inset-left, 0px)); }
-.quote-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.quote-head h2 { font-size: 21px; margin: 0; }
+/* the quote screen: "your side" (consultant only) above the client copy preview */
+.quote-wrap { max-width: 900px; margin: 0 auto; }
+.quote-top { margin-bottom: 14px; }
+.quote-title { font-size: 28px; margin: 4px 0 6px; overflow-wrap: anywhere; }
+.quote-private { margin: 0 0 6px; }
+.quote-mine { border-left: 5px solid var(--warn); }
 .quote-controls { display: flex; gap: 22px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
 .quote-toggle, .quote-reps { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .quote-toggle input { width: 22px; height: 22px; }
@@ -253,9 +253,16 @@ td:first-child { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospac
 .quote-row.alt, .quote-row.credit { color: var(--muted); }
 .quote-row.total { border-bottom: 0; }
 .quote-notes { margin: 10px 0 0; padding-left: 20px; color: var(--warn); font-size: 14.5px; }
-.quote-actions { display: flex; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+.quote-notes:empty { display: none; }
+.quote-client { margin-top: 28px; }
+.quote-client-head h2 { font-size: 22px; margin: 0 0 4px; }
+.quote-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.quote-status { min-height: 1.4em; margin: 8px 0 0; }
 .quote-fallback { width: 100%; margin-top: 10px; font: 14px ui-monospace, Menlo, Consolas, monospace; background: var(--bg);
   color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+.quote-fallback[hidden] { display: none; }
+.quote-doc { margin-top: 12px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: #e9edf3; }
+@media (max-width: 640px) { .quote-actions .btn { flex: 1 1 100%; } }
 
 .demo-actions { display: flex; gap: 12px; flex-wrap: wrap; }
 
@@ -301,9 +308,15 @@ body.tour-side #report { margin-right: 420px; }
 @media print {
   .tour { display: none !important; }
   body.tour-side #report { margin-right: 0 !important; }
-  .app-chrome, .bar, .quote-panel { display: none !important; }
+  .app-chrome, .bar { display: none !important; }
   body { background: #fff; padding: 0; }
-  #view-result { display: block !important; }
+  body:not(.on-quote) #view-result { display: block !important; }
+  /* on the quote screen only the client copy prints: the report and "your side" are not on the page */
+  body.on-quote #view-result { display: none !important; }
+  body.on-quote .quote-view { padding: 0; }
+  body.on-quote .quote-wrap { max-width: none; padding: 0; }
+  body.on-quote .quote-client { margin: 0; }
+  body.on-quote .quote-doc { margin: 0; border: 0; border-radius: 0; overflow: visible; background: #fff; }
 }
 
 .app-version { text-align: center; font-size: 12px; margin: 24px 0 16px; opacity: .7; }
